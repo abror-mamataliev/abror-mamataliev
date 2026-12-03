@@ -23,15 +23,19 @@ EXCLUDE = {"HTML", "CSS", "Jupyter Notebook"}  # edit to taste
 OUT = Path("assets")
 BG, FG, MUTED, ACCENT = "#0d1117", "#e6edf3", "#8b949e", "#39d353"
 
+VIEWER_QUERY = """
+query { viewer { id } }"""
+
 CALENDAR_QUERY = """
 query($from: DateTime!, $to: DateTime!) {
   viewer {
-    id
     contributionsCollection(from: $from, to: $to) {
-      contributionCalendar { totalContributions weeks { contributionDays { date contributionCount } } }
+      contributionCalendar { weeks { contributionDays { date contributionCount } } }
     }
   }
 }"""
+
+CHUNK_DAYS = 30
 
 REPO_QUERY = """
 query($cursor: String) {
@@ -114,6 +118,36 @@ def graphql(token, stage, query, variables, attempts=3):
         if attempt + 1 < attempts:
             time.sleep(2 ** attempt)
     raise ApiError(f"{stage}: failed ({reason})")
+
+
+def fetch_calendar(token, first, last):
+    """Daily counts from first to last, in short windows that shrink on failure."""
+    counts = {}
+
+    def window(start, end):
+        variables = {"from": f"{start}T00:00:00Z", "to": f"{end}T23:59:59Z"}
+        try:
+            data = graphql(token, f"calendar {start} to {end}", CALENDAR_QUERY, variables, attempts=2)
+        except ApiError as err:
+            if start == end or "HTTP 40" in str(err):
+                raise
+            print(f"warning: {err}; retrying in smaller windows")
+            middle = start + (end - start) // 2
+            window(start, middle)
+            window(middle + timedelta(days=1), end)
+            return
+        weeks = data["viewer"]["contributionsCollection"]["contributionCalendar"]["weeks"]
+        for week in weeks:
+            for day in week["contributionDays"]:
+                if str(start) <= day["date"] <= str(end):
+                    counts[day["date"]] = day["contributionCount"]
+
+    start = first
+    while start <= last:
+        end = min(start + timedelta(days=CHUNK_DAYS - 1), last)
+        window(start, end)
+        start = end + timedelta(days=1)
+    return sorted(counts.items())
 
 
 def fetch_repos(token, author, since):
@@ -225,15 +259,14 @@ def main():
     now = datetime.now(timezone.utc).replace(microsecond=0)
     since = (now - timedelta(days=LANGUAGE_DAYS - 1)).isoformat()
     try:
-        viewer = graphql(token, "contribution calendar", CALENDAR_QUERY, {"from": since, "to": now.isoformat()})["viewer"]
-        repos = fetch_repos(token, viewer["id"], since)
+        author = graphql(token, "user lookup", VIEWER_QUERY, {})["viewer"]["id"]
+        days = fetch_calendar(token, (now - timedelta(days=LANGUAGE_DAYS - 1)).date(), now.date())
+        repos = fetch_repos(token, author, since)
     except ApiError as err:
         sys.exit(str(err))
-    calendar = viewer["contributionsCollection"]["contributionCalendar"]
-    days = [(d["date"], d["contributionCount"]) for w in calendar["weeks"] for d in w["contributionDays"]]
 
     OUT.mkdir(exist_ok=True)
-    (OUT / "activity.svg").write_text(activity_svg(days[-ACTIVITY_DAYS:], calendar["totalContributions"]))
+    (OUT / "activity.svg").write_text(activity_svg(days[-ACTIVITY_DAYS:], sum(count for _, count in days)))
     (OUT / "languages.svg").write_text(languages_svg(language_shares(repos)))
     print("done")
 

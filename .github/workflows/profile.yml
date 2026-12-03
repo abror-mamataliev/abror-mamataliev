@@ -24,6 +24,7 @@ jobs:
         run: python3 scripts/generate.py
 
       - name: GitHub stats card
+        continue-on-error: true
         uses: stats-organization/github-readme-stats-action@e867442cca6115477f84d4b8c37dc6f340df6dbe # v2.1.1
         with:
           card: stats
@@ -33,6 +34,7 @@ jobs:
           fail_on_error: "true"
 
       - name: 3D contribution graph
+        continue-on-error: true
         uses: yoshi389111/github-profile-3d-contrib@7d95e7d4cdc028dd1e1cbd957d65f35efb12ae39 # v0.9.3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -42,7 +44,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets profile-3d-contrib
+          git add assets
+          if [ -d profile-3d-contrib ]; then git add profile-3d-contrib; fi
           git diff --cached --quiet || git commit -m "Update profile graphs"
           git pull --rebase
           git push
