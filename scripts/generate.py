@@ -8,6 +8,7 @@ Standard library only.
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 from collections import defaultdict
@@ -33,40 +34,126 @@ query($from: DateTime!, $to: DateTime!) {
 }"""
 
 REPO_QUERY = """
-query($id: ID!, $since: GitTimestamp!, $cursor: String) {
+query($cursor: String) {
   viewer {
     repositories(first: 25, after: $cursor, isFork: false,
                  affiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER],
                  ownerAffiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER]) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        defaultBranchRef { target { ... on Commit { history(author: {id: $id}, since: $since) { totalCount } } } }
+        id
+        pushedAt
         languages(first: 10, orderBy: {field: SIZE, direction: DESC}) { edges { size node { name color } } }
       }
     }
   }
 }"""
 
+HISTORY_QUERY = """
+query($ids: [ID!]!, $author: ID!, $since: GitTimestamp!) {
+  nodes(ids: $ids) {
+    ... on Repository {
+      id
+      defaultBranchRef { target { ... on Commit { history(author: {id: $author}, since: $since) { totalCount } } } }
+    }
+  }
+}"""
 
-def graphql(token, query, variables):
+BATCH = 5
+
+
+class ApiError(Exception):
+    pass
+
+
+def describe(errors):
+    """Classify errors without echoing messages, which can contain private names."""
+    kinds = set()
+    for error in errors:
+        message = error.get("message", "").lower()
+        if error.get("type"):
+            kinds.add(error["type"])
+        elif "something went wrong" in message or "timeout" in message or "timedout" in message:
+            kinds.add("TIMEOUT")
+        elif "doesn't exist on type" in message or "argument" in message or "variable" in message:
+            kinds.add("BAD_QUERY")
+        elif "saml" in message:
+            kinds.add("SAML")
+        elif "personal access token" in message or "forbids access" in message:
+            kinds.add("ORG_TOKEN_POLICY")
+        else:
+            kinds.add("UNKNOWN")
+    return ", ".join(sorted(kinds))
+
+
+def graphql(token, stage, query, variables, attempts=3):
     request = urllib.request.Request(
         "https://api.github.com/graphql",
         data=json.dumps({"query": query, "variables": variables}).encode(),
         headers={"Authorization": f"bearer {token}", "User-Agent": "profile-readme"},
     )
-    try:
-        with urllib.request.urlopen(request, timeout=60) as response:
-            body = json.load(response)
-    except urllib.error.HTTPError as err:
-        sys.exit(f"GitHub API returned HTTP {err.code}. Check the ACTIVITY_TOKEN secret.")
-    errors = body.get("errors", [])
-    if errors:
-        # Print error types only: messages can contain organization names.
-        kinds = sorted({e.get("type", "UNKNOWN") for e in errors})
-        print(f"warning: {len(errors)} API error(s): {', '.join(kinds)}")
-    if not body.get("data") or not body["data"].get("viewer"):
-        sys.exit("No data returned. Check the token scopes.")
-    return body["data"]["viewer"]
+    reason = "UNKNOWN"
+    for attempt in range(attempts):
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                body = json.load(response)
+        except urllib.error.HTTPError as err:
+            if err.code in (401, 403):
+                raise ApiError(f"{stage}: HTTP {err.code}. Check the ACTIVITY_TOKEN secret or rate limits.")
+            reason = f"HTTP {err.code}"
+        except (urllib.error.URLError, TimeoutError):
+            reason = "network error"
+        else:
+            errors = body.get("errors", [])
+            data = body.get("data")
+            if data and any(value is not None for value in data.values()):
+                if errors:
+                    print(f"warning: {stage}: partial data ({describe(errors)})")
+                return data
+            reason = describe(errors)
+        if attempt + 1 < attempts:
+            time.sleep(2 ** attempt)
+    raise ApiError(f"{stage}: failed ({reason})")
+
+
+def fetch_repos(token, author, since):
+    """List repositories first, then count authored commits in small batches."""
+    repos, cursor = [], None
+    while True:
+        page = graphql(token, "repository list", REPO_QUERY, {"cursor": cursor})["viewer"]["repositories"]
+        repos += [r for r in page["nodes"] if r]
+        if not page["pageInfo"]["hasNextPage"]:
+            break
+        cursor = page["pageInfo"]["endCursor"]
+
+    # Repos with no push inside the window cannot hold recent commits.
+    cutoff = since[:10]
+    active = {r["id"]: r for r in repos if (r.get("pushedAt") or "")[:10] >= cutoff}
+    skipped = 0
+
+    def count(ids):
+        nonlocal skipped
+        try:
+            data = graphql(token, "commit counts", HISTORY_QUERY,
+                           {"ids": ids, "author": author, "since": since},
+                           attempts=2)
+        except ApiError as err:
+            if len(ids) == 1:
+                skipped += 1
+                print(f"warning: {err}")
+            else:
+                for repo_id in ids:
+                    count([repo_id])
+            return
+        for node in data["nodes"]:
+            if node and node.get("id") in active:
+                active[node["id"]]["defaultBranchRef"] = node.get("defaultBranchRef")
+
+    ids = list(active)
+    for start in range(0, len(ids), BATCH):
+        count(ids[start:start + BATCH])
+    print(f"scanned {len(repos)} repositories, {len(active)} active, {skipped} skipped")
+    return list(active.values())
 
 
 def svg(width, height, title, body):
@@ -136,23 +223,19 @@ def main():
     if not token:
         sys.exit("ACTIVITY_TOKEN is not set.")
     now = datetime.now(timezone.utc).replace(microsecond=0)
-    year_ago = now - timedelta(days=LANGUAGE_DAYS - 1)
-    viewer = graphql(token, CALENDAR_QUERY, {"from": year_ago.isoformat(), "to": now.isoformat()})
+    since = (now - timedelta(days=LANGUAGE_DAYS - 1)).isoformat()
+    try:
+        viewer = graphql(token, "contribution calendar", CALENDAR_QUERY, {"from": since, "to": now.isoformat()})["viewer"]
+        repos = fetch_repos(token, viewer["id"], since)
+    except ApiError as err:
+        sys.exit(str(err))
     calendar = viewer["contributionsCollection"]["contributionCalendar"]
     days = [(d["date"], d["contributionCount"]) for w in calendar["weeks"] for d in w["contributionDays"]]
-
-    repos, cursor = [], None
-    while True:
-        page = graphql(token, REPO_QUERY, {"id": viewer["id"], "since": year_ago.isoformat(), "cursor": cursor})["repositories"]
-        repos += page["nodes"]
-        if not page["pageInfo"]["hasNextPage"]:
-            break
-        cursor = page["pageInfo"]["endCursor"]
 
     OUT.mkdir(exist_ok=True)
     (OUT / "activity.svg").write_text(activity_svg(days[-ACTIVITY_DAYS:], calendar["totalContributions"]))
     (OUT / "languages.svg").write_text(languages_svg(language_shares(repos)))
-    print(f"done: scanned {len(repos)} repositories")
+    print("done")
 
 
 if __name__ == "__main__":
