@@ -33,6 +33,18 @@ PhD student at **Binghamton University**, working as a researcher and developer 
 ## ⏱️ Coding time (last 30 days)
 
 <!--START_SECTION:waka-->
+```text
+Total: 29 hrs 57 mins
+
+Markdown         14 hrs 47 mins     ███████████░░░░░░░░░░░░░░  44.44 %
+Python           7 hrs 4 mins       █████░░░░░░░░░░░░░░░░░░░░  21.24 %
+Assembly         3 hrs 19 mins      ███░░░░░░░░░░░░░░░░░░░░░░  10.01 %
+Other            3 hrs 18 mins      ██░░░░░░░░░░░░░░░░░░░░░░░   9.95 %
+Text             1 hr 32 mins       █░░░░░░░░░░░░░░░░░░░░░░░░   4.65 %
+Java             54 mins            █░░░░░░░░░░░░░░░░░░░░░░░░   2.71 %
+YAML             37 mins            ░░░░░░░░░░░░░░░░░░░░░░░░░   1.86 %
+C                33 mins            ░░░░░░░░░░░░░░░░░░░░░░░░░   1.67 %
+```
 <!--END_SECTION:waka-->
 
 ## 🌍 From Binghamton to Uzbekistan
