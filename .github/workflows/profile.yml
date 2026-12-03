@@ -20,7 +20,7 @@ jobs:
 
       - name: Activity graph and languages
         env:
-          ACTIVITY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTIVITY_TOKEN: ${{ secrets.ACTIVITY_TOKEN }}
         run: python3 scripts/generate.py
 
       - name: GitHub stats card
@@ -30,14 +30,14 @@ jobs:
           card: stats
           options: username=${{ github.repository_owner }}&show_icons=true&include_all_commits=true&count_private=true&theme=github_dark
           path: assets/stats.svg
-          token: ${{ secrets.GITHUB_TOKEN }}
+          token: ${{ secrets.ACTIVITY_TOKEN }}
           fail_on_error: "true"
 
       - name: 3D contribution graph
         continue-on-error: true
         uses: yoshi389111/github-profile-3d-contrib@7d95e7d4cdc028dd1e1cbd957d65f35efb12ae39 # v0.9.3
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.ACTIVITY_TOKEN }}
           USERNAME: ${{ github.repository_owner }}
 
       - name: Commit and push
