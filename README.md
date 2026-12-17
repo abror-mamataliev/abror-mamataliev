@@ -34,16 +34,16 @@ PhD student at **Binghamton University**, working as a researcher and developer 
 
 <!--START_SECTION:waka-->
 ```text
-Total: 50 hrs 3 mins
+Total: 47 hrs 5 mins
 
-Markdown         20 hrs 25 mins     ████████░░░░░░░░░░░░░░░░░  30.16 %
-Other            17 hrs 39 mins     ███████░░░░░░░░░░░░░░░░░░  26.09 %
-Python           17 hrs 12 mins     ██████░░░░░░░░░░░░░░░░░░░  25.41 %
-Text             4 hrs 35 mins      ██░░░░░░░░░░░░░░░░░░░░░░░   6.78 %
-Assembly         2 hrs 54 mins      █░░░░░░░░░░░░░░░░░░░░░░░░   4.29 %
-Java             54 mins            ░░░░░░░░░░░░░░░░░░░░░░░░░   1.33 %
-YAML             50 mins            ░░░░░░░░░░░░░░░░░░░░░░░░░   1.25 %
-Bash             42 mins            ░░░░░░░░░░░░░░░░░░░░░░░░░   1.05 %
+Markdown         20 hrs 8 mins      ████████░░░░░░░░░░░░░░░░░  31.11 %
+Other            17 hrs 39 mins     ███████░░░░░░░░░░░░░░░░░░  27.28 %
+Python           14 hrs 31 mins     ██████░░░░░░░░░░░░░░░░░░░  22.43 %
+Text             4 hrs 35 mins      ██░░░░░░░░░░░░░░░░░░░░░░░   7.09 %
+Assembly         2 hrs 54 mins      █░░░░░░░░░░░░░░░░░░░░░░░░   4.49 %
+Java             54 mins            ░░░░░░░░░░░░░░░░░░░░░░░░░   1.39 %
+YAML             50 mins            ░░░░░░░░░░░░░░░░░░░░░░░░░   1.30 %
+Bash             42 mins            ░░░░░░░░░░░░░░░░░░░░░░░░░   1.10 %
 ```
 <!--END_SECTION:waka-->
 
